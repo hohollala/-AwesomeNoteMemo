@@ -1,0 +1,13 @@
+.workspace-markdown-preview { overflow-wrap: anywhere; }
+.workspace-markdown-preview > * + *,
+.workspace-markdown-preview section > * + * { margin-block-start: .75rem; }
+.workspace-markdown-preview h1 { font-size: 1.65rem; font-weight: 700; }
+.workspace-markdown-preview h2,
+.workspace-markdown-preview h3 { font-size: 1.25rem; font-weight: 650; }
+.workspace-markdown-preview img { max-width: 100%; height: auto; }
+.workspace-markdown-preview ul,
+.workspace-markdown-preview ol { padding-inline-start: 1.5rem; }
+.workspace-markdown-preview ul { list-style: disc; }
+.workspace-markdown-preview ol { list-style: decimal; }
+.workspace-markdown-preview a { text-decoration: underline; }
+.workspace-markdown-preview pre { overflow: auto; }

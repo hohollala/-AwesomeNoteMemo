@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2장 · NodeMemo</title>
+  <link rel="icon" type="image/png" href="../app-icon.png">
+  <script>
+    const query = new URLSearchParams(location.search);
+    if (!query.has('node')) query.set('node', '');
+    location.replace('../1/code.html?' + query + location.hash);
+  </script>
+</head>
+<body>
+  <noscript><a href="../index.html">NodeMemo 홈으로 돌아가기</a></noscript>
+</body>
+</html>

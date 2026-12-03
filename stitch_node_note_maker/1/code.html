@@ -1,0 +1,522 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1장: 기본 설명 캔버스 — NodeMemo</title>
+  <link rel="icon" type="image/png" href="../app-icon.png">
+  <link rel="stylesheet" href="../canvas.css">
+  <link rel="stylesheet" href="../appearance.css">
+  <link rel="stylesheet" href="../note-preview.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --node-card-bottom-space: .75rem;
+      --node-card-top-space: .75rem;
+      --node-card-inline-space: 1.5rem;
+      --node-card-action-end: .5rem;
+      --node-port-edge-offset: .5px;
+      --node-card-action-size: 2rem;
+      --node-icon-size: 2rem;
+      --node-icon-foreground: #fff;
+      --node-open-background: #176c43;
+      --node-open-hover: #125535;
+      --node-save-background: #215bb3;
+      --node-save-hover: #18498f;
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .canvas-dot-grid {
+      background-image: radial-gradient(circle, var(--grid) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    @media (max-width: 800px) {
+      [data-node-canvas] {
+        display: grid;
+        gap: 4rem;
+        min-height: 0;
+      }
+      [data-node-canvas] article {
+        position: relative;
+        inset: auto;
+        width: 100%;
+      }
+    }
+    body.workspace-active > header {
+      height: auto;
+      min-height: 4rem;
+      flex-wrap: wrap;
+      padding-block: .5rem;
+    }
+    main.workspace-canvas { justify-content: flex-start; }
+    .workspace-editor-layout {
+      --workspace-card-width: 288px;
+      display: flex;
+      align-items: start;
+      gap: 1rem;
+      margin-block: 1rem;
+    }
+    #workspace-properties {
+      flex: 0 0 min(17rem, 30%);
+      min-width: 0;
+    }
+    .color-palette {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      max-inline-size: 14rem;
+      gap: .375rem;
+    }
+    .color-swatch {
+      display: grid;
+      place-items: center;
+      min-block-size: 1.875rem;
+      background-color: var(--swatch);
+      color: var(--swatch-ink);
+      border: 1px solid var(--muted);
+      border-radius: .375rem;
+      font-weight: 700;
+    }
+    .color-swatch[aria-pressed="true"]::after { content: "✓"; }
+    .color-swatch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .node-property-tools {
+      --property-delete-background: #c11c46;
+      --property-delete-hover: #9c1537;
+      display: flex;
+      gap: .25rem;
+      margin-inline-start: auto;
+    }
+    .node-icon-action {
+      display: grid;
+      place-items: center;
+      flex: none;
+      inline-size: var(--node-icon-size);
+      block-size: var(--node-icon-size);
+      border-radius: .5rem;
+      color: var(--node-icon-foreground);
+    }
+    .node-icon-action:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .node-property-delete { background: var(--property-delete-background); }
+    .node-property-delete:hover { background: var(--property-delete-hover); }
+    .node-action-open { background: var(--node-open-background); }
+    .node-action-open:hover { background: var(--node-open-hover); }
+    .node-property-save { background: var(--node-save-background); }
+    .node-property-save:hover { background: var(--node-save-hover); }
+    @media (max-width: 720px) {
+      .workspace-editor-layout { flex-direction: column; }
+      #workspace-properties { width: 100%; }
+    }
+    .workspace-viewport {
+      position: relative;
+      width: 100%;
+      height: max(24rem, calc(100vh - 12rem));
+      height: max(24rem, calc(100dvh - 12rem));
+      margin: 0;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+    }
+    #workspace-view-controls {
+      position: absolute;
+      left: .75rem;
+      bottom: .75rem;
+      z-index: 20;
+      max-width: calc(100% - 2rem - 8rem);
+    }
+    #workspace-view-help summary { cursor: pointer; }
+    #workspace-view-help summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .workspace-view-help-content {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-end: calc(100% + .5rem);
+      inline-size: 100%;
+    }
+    .workspace-view-help-content ul { list-style: disc; padding-inline-start: 1rem; }
+    .workspace-viewport.is-panning { cursor: grabbing; }
+    [data-node-canvas].workspace-board {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      margin: 0;
+      transform-origin: 0 0;
+    }
+    .workspace-board article {
+      cursor: grab;
+      padding-block-start: var(--node-card-top-space);
+      padding-block-end: var(--node-card-bottom-space);
+      padding-inline: var(--node-card-inline-space);
+      touch-action: none;
+      user-select: none;
+    }
+    .workspace-board article:active { cursor: grabbing; }
+    .workspace-board article > div:first-of-type {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .workspace-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-self: flex-end;
+      justify-content: flex-end;
+      gap: .25rem;
+      margin-inline-end: calc(var(--node-card-action-end) - var(--node-card-inline-space));
+    }
+    .workspace-card-actions > :is(button, a) {
+      inline-size: var(--node-card-action-size);
+      block-size: var(--node-card-action-size);
+    }
+    @media (pointer: fine) {
+      :root:not([data-card-input="touch"]) .workspace-card-actions { --node-card-action-size: 1.625rem; }
+      :root:not([data-card-input="touch"]) .workspace-card-actions .node-action-open svg { width: 1.125rem; height: 1.125rem; }
+    }
+    .workspace-card-actions [data-preview-node]:disabled { opacity: .4; cursor: default; }
+    .workspace-card-actions .node-action-open { border-radius: 50%; }
+    #workspace-note-preview { width: min(92vw, 48rem); max-height: 82vh; overflow: auto; }
+    #workspace-map-view {
+      position: absolute;
+      border: 1px solid currentColor;
+
+      pointer-events: none;
+    }
+    [data-node-canvas].workspace-board {
+      display: block;
+      min-height: 0;
+    }
+    [data-node-canvas].workspace-board article {
+      position: absolute;
+      inset: auto;
+      width: min(var(--workspace-card-width), calc(100% - 1.5rem));
+      overflow-wrap: anywhere;
+    }
+    .workspace-board article[data-custom-color] h2,
+    .workspace-board article[data-custom-color] > p { color: var(--workspace-node-ink); }
+    .workspace-board article.is-selected {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+    .workspace-node-grip {
+      min-width: 0;
+      flex: 1;
+      text-align: start;
+      cursor: inherit;
+    }
+    #workspace-markers { height: 5rem; position: relative; overflow: hidden; }
+    #workspace-markers button {
+      position: absolute;
+      min-width: .5rem;
+      min-height: .5rem;
+      border: 1px solid currentColor;
+      border-radius: .2rem;
+      background: currentColor;
+      opacity: .55;
+    }
+    #workspace-markers button[aria-pressed="true"] { opacity: 1; }
+    .workspace-viewport .is-view-hidden {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .workspace-edge-hit {
+      pointer-events: stroke;
+      stroke: transparent;
+      stroke-width: 16px;
+      vector-effect: non-scaling-stroke;
+      cursor: pointer;
+    }
+    .workspace-edge-hit[aria-pressed="true"] + path,
+    .workspace-edge-hit:focus-visible + path { stroke-width: 4px; }
+    .workspace-edge-hit[aria-pressed="true"] + path:not([stroke]) { stroke: currentColor; }
+    #workspace-actions button:disabled { opacity: .4; cursor: default; }
+    [hidden] { display: none !important; }
+    [data-port] {
+      position: absolute;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      transform: translate(-50%, -50%);
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      box-sizing: border-box;
+      z-index: 1;
+    }
+    [data-port="input"] { top: calc(-1 * var(--node-port-edge-offset)); }
+    [data-port="output"] { top: calc(100% + var(--node-port-edge-offset)); }
+    button[data-port] { cursor: crosshair; touch-action: none; }
+    button[data-port]:focus-visible,
+    button[data-port][aria-pressed="true"] {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+  </style>
+  <script src="../app-name.js" defer></script>
+  <script src="../node-ports.js" defer></script>
+  <script src="../vendor/markdown-it.min.js" defer></script>
+  <script src="../note-editor.js" defer></script>
+  <script src="../workspace-store.js" defer></script>
+  <script defer src="../appearance.js"></script>
+  <script src="../workspace.js" defer></script>
+  <script src="../node-connections.js" defer></script>
+</head>
+<body class="bg-canvas text-on-dark font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Top Navigation Shell -->
+  <header class="h-16 bg-canvas border-b border-hairline px-lg flex items-center justify-between gap-md sticky top-0 z-20">
+    <div class="flex items-center gap-md">
+      <a href="../index.html" aria-label="NodeMemo 홈" data-app-home class="flex items-center gap-xs text-ink hover:text-primary transition-colors">
+        <span class="w-8 h-8 rounded-md bg-primary text-on-primary flex items-center justify-center font-display text-title-sm">N</span>
+        <span class="font-title text-title-sm text-ink" data-design-text-token="title-sm" data-app-name>NodeMemo</span>
+      </a>
+      <span class="text-hairline-strong">/</span>
+      <div class="flex items-center gap-xs">
+        <span id="workspace-chapter" class="px-sm py-xxs rounded-pill bg-primary text-on-primary font-caption text-caption-uppercase uppercase" data-design-text-token="caption-uppercase">1장</span>
+        <span id="workspace-chapter-label" class="font-nav text-nav-link text-body-strong" data-design-text-token="nav-link">기본 설명 캔버스</span>
+      </div>
+    </div>
+
+    <div class="app-toolbar-actions">
+      <div id="demo-actions" class="flex items-center gap-sm">
+        <button id="btn-add-node" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs h-10 px-md py-sm rounded-md bg-primary text-on-primary font-button text-button hover:bg-primary-active transition-colors">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">＋</span>
+          <span data-design-text-token="button">새 노드</span>
+        </button>
+      </div>
+      <div id="workspace-actions" class="flex flex-wrap justify-end gap-xs" hidden>
+        <button id="workspace-undo" type="button" title="Ctrl+Z" class="rounded-md border border-hairline px-xs py-xs text-caption">실행 취소</button>
+        <button id="workspace-redo" type="button" title="Ctrl+Shift+Z" class="rounded-md border border-hairline px-xs py-xs text-caption">다시 실행</button>
+        <button id="workspace-edit-node" type="button" disabled class="rounded-md border border-hairline px-xs py-xs text-caption">노드 편집</button>
+        <button id="workspace-delete-edge" type="button" disabled class="rounded-md border border-hairline px-xs py-xs text-caption">연결선 삭제</button>
+        <button id="workspace-add-node" type="button" class="rounded-md bg-primary px-md py-xs font-button text-on-primary focus-visible:ring-2 focus-visible:ring-primary">＋ 새 노드</button>
+      </div>
+      <div class="appearance-control"><button id="appearance-toggle" type="button" aria-label="라이트 모드로 전환" title="라이트 모드로 전환" disabled><span aria-hidden="true">🌞</span></button><span id="appearance-status" role="status"></span></div>
+    </div>
+  </header>
+  <dialog id="workspace-note-preview" aria-labelledby="workspace-note-preview-heading" class="rounded-lg border border-hairline bg-surface-card p-lg text-ink backdrop:bg-black/70">
+    <header class="flex flex-wrap items-center justify-between gap-sm">
+      <h2 id="workspace-note-preview-heading" class="font-title text-title-md break-words"></h2>
+      <form method="dialog"><button type="submit" class="rounded-md border border-hairline px-sm py-xs" autofocus>닫기</button></form>
+    </header>
+    <div id="workspace-node-preview-body" class="workspace-markdown-preview mt-md"></div>
+  </dialog>
+  <dialog id="workspace-node-dialog" aria-labelledby="workspace-node-heading" class="w-[min(90vw,28rem)] rounded-lg border border-hairline bg-surface-card p-lg text-ink backdrop:bg-black/70">
+    <form id="workspace-node-form" class="flex flex-col gap-sm">
+      <h2 id="workspace-node-heading" class="font-title text-title-md">새 노드 추가</h2>
+      <label for="workspace-node-name">노드 이름</label>
+      <input id="workspace-node-name" required maxlength="100" class="rounded-md border-hairline bg-canvas text-ink">
+      <label for="workspace-node-description">간단한 설명 (선택)</label>
+      <textarea id="workspace-node-description" rows="3" maxlength="1000" class="rounded-md border-hairline bg-canvas text-ink"></textarea>
+      <label for="workspace-node-tags">해시태그 (선택)</label>
+      <input id="workspace-node-tags" maxlength="300" placeholder="기획, 게임 디자인, 초안" class="rounded-md border-hairline bg-canvas text-ink">
+      <p id="workspace-node-error" role="alert" class="text-accent-rose" hidden></p>
+      <div class="flex justify-end gap-xs">
+        <button type="button" id="workspace-node-cancel" class="rounded-md border border-hairline px-md py-xs">취소</button>
+        <button type="submit" class="rounded-md bg-primary px-md py-xs font-button text-on-primary">추가</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Main Node Canvas -->
+  <main class="flex-1 relative canvas-dot-grid overflow-hidden p-xl flex flex-col justify-between min-h-[880px]">
+    <!-- Subtle Stage Instruction Bar -->
+    <div class="relative z-10 flex flex-wrap items-start justify-between gap-md w-full">
+      <div class="min-w-0 break-words">
+        <a id="workspace-canvas-back" href="../index.html" class="text-primary text-caption">← 홈으로 돌아가기</a>
+        <h1 id="active-board" class="font-title text-title-lg" hidden></h1>
+        <p id="workspace-canvas-summary" class="text-body whitespace-pre-wrap" hidden></p>
+      </div>
+      <div id="demo-instructions" class="inline-flex items-center gap-sm px-md py-xs rounded-md bg-surface-card border border-hairline">
+        <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">◎</span>
+        <p class="font-body text-body-sm text-body" data-design-text-token="body-sm">
+          기본 설명 노드를 선택하면 <strong class="text-ink font-semibold">2장(상세 노드 목록)</strong>으로 이동합니다.
+        </p>
+      </div>
+      <div id="workspace-tag-filter" class="flex items-center gap-xs text-caption" hidden>
+        <label for="workspace-tag-select">해시태그 찾기</label>
+        <select id="workspace-tag-select" class="min-w-0 max-w-48 rounded-md border-hairline bg-surface-card text-ink text-caption">
+          <option value="">전체 태그</option>
+        </select>
+        <output id="workspace-tag-count" aria-live="polite"></output>
+      </div>
+      <label class="flex items-center gap-xs font-caption text-caption text-ink shrink-0" for="connection-style">
+        연결선 옵션
+        <select id="connection-style" class="rounded-md border-hairline bg-surface-card text-ink text-caption focus:border-primary focus:ring-primary">
+          <option value="curve">곡선</option>
+          <option value="straight">직선</option>
+          <option value="elbow">직각</option>
+          <option value="rounded-elbow">라운드 직각</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="workspace-view-controls" class="flex flex-wrap items-center gap-xs rounded-md border border-hairline bg-surface-card px-xs py-xxs text-caption" aria-label="캔버스 보기" hidden>
+      <button type="button" id="workspace-zoom-out" aria-label="축소" class="rounded-md border border-hairline px-xs py-xs">−</button>
+      <output id="workspace-zoom-level" aria-label="확대율">100%</output>
+      <button type="button" id="workspace-zoom-in" aria-label="확대" class="rounded-md border border-hairline px-xs py-xs">＋</button>
+      <button type="button" id="workspace-fit" class="rounded-md border border-hairline px-xs py-xs">전체 보기</button>
+      <details id="workspace-view-help">
+        <summary class="rounded-md border border-hairline px-xs py-xs">조작 안내</summary>
+        <div class="workspace-view-help-content rounded-md border border-hairline bg-surface-card p-xs text-body">
+          <ul>
+            <li>빈 공간 드래그로 화면 이동</li>
+            <li>휠로 확대·축소</li>
+            <li>Ctrl 또는 Alt+클릭으로 다중 선택</li>
+            <li>Ctrl+드래그로 하위 노드 이동</li>
+            <li>출력에서 입력으로 연결</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+    <p id="workspace-canvas-status" role="alert" class="text-accent-rose" hidden></p>
+    <aside id="workspace-minimap" aria-label="미니맵" class="absolute bottom-sm right-sm z-20 w-32 rounded-md border border-hairline bg-surface-card p-xs text-primary" hidden>
+      <h2 class="text-caption text-ink">미니맵</h2>
+      <div id="workspace-markers" class="rounded-sm bg-canvas"></div>
+    </aside>
+
+    <aside id="workspace-properties" class="rounded-lg border border-hairline bg-surface-card p-md" aria-label="속성" hidden>
+      <section id="workspace-node-properties">
+      <header class="flex flex-wrap items-center gap-xs">
+        <h2 class="font-title text-title-md">노드 속성</h2>
+        <div class="node-property-tools" role="group" aria-label="노드 속성 작업">
+          <button type="button" data-properties-delete class="node-icon-action node-property-delete" aria-label="노드 삭제" title="노드 삭제">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>
+          </button>
+          <a class="node-icon-action node-action-open" data-properties-open aria-label="상세 열기" title="상세 열기">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 7 7-7 7m9-14 7 7-7 7"/></svg>
+          </a>
+          <button type="submit" form="workspace-properties-form" class="node-icon-action node-property-save" aria-label="속성 저장" title="속성 저장">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h13l3 3v14H4z"/><path d="M8 3v6h8V3M8 20v-7h8v7"/></svg>
+          </button>
+        </div>
+      </header>
+      <form id="workspace-properties-form" class="mt-md flex flex-col gap-sm">
+        <label class="flex flex-col gap-xs">이름
+          <input name="title" required maxlength="100" class="min-w-0 w-full rounded-md border-hairline bg-canvas text-ink">
+        </label>
+        <label class="flex flex-col gap-xs">설명
+          <textarea name="description" rows="4" maxlength="1000" class="w-full rounded-md border-hairline bg-canvas text-ink"></textarea>
+        </label>
+        <label class="flex flex-col gap-xs">해시태그
+          <input name="tags" maxlength="300" placeholder="기획, 게임 디자인, 초안" class="min-w-0 w-full rounded-md border-hairline bg-canvas text-ink">
+        </label>
+        <div class="flex flex-wrap items-center gap-xs">
+          <label class="flex items-center gap-xs">노드 배경색
+            <input type="color" name="color" value="#1a1a1a" class="h-8 w-10 cursor-pointer rounded-sm border border-hairline bg-canvas">
+          </label>
+          <label class="flex items-center gap-xs"><input type="checkbox" name="defaultColor" checked> 기본색 사용</label>
+        </div>
+        <div class="color-palette" role="group" aria-label="노드 배경 샘플 색상"></div>
+        <p role="status" class="text-caption text-body"></p>
+      </form>
+      </section>
+      <section id="workspace-edge-properties" hidden>
+        <h2 class="font-title text-title-md">연결선 속성</h2>
+        <p id="workspace-edge-endpoints" class="mt-xs break-words text-body"></p>
+        <form class="mt-md flex flex-col gap-sm">
+          <div class="flex flex-wrap items-center gap-xs">
+            <label class="flex items-center gap-xs">연결선 색
+              <input type="color" name="color" value="#ef4444" class="h-8 w-10 cursor-pointer rounded-sm border border-hairline bg-canvas">
+            </label>
+            <label class="flex items-center gap-xs"><input type="checkbox" name="defaultColor" checked> 기본색 사용</label>
+          </div>
+          <div class="color-palette" role="group" aria-label="연결선 샘플 색상"></div>
+          <button type="submit" class="rounded-md bg-primary px-sm py-xs font-button text-on-primary">연결선 색 저장</button>
+          <p role="status" class="text-caption text-body"></p>
+        </form>
+      </section>
+    </aside>
+
+    <!-- Connected Graph Area (Matches 1장.png Triangle Layout) -->
+    <section data-node-canvas aria-label="기본 설명 노드 그래프" class="relative max-w-5xl w-full mx-auto my-lg min-h-[640px]">
+      <svg class="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-visible text-accent-rose" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path data-from="node-overview-1" data-to="node-overview-2"></path>
+        <path data-from="node-overview-1" data-to="node-overview-3"></path>
+        <path data-from="node-overview-3" data-to="node-overview-2"></path>
+        </g>
+      </svg>
+
+      <!-- Node 1: Top-Left (Selected Primary Topic from 1장.png) -->
+      <article data-node-id="node-overview-1" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="absolute top-6 left-6 sm:left-12 w-72 bg-surface-card border border-hairline hover:border-primary rounded-lg p-lg flex flex-col gap-md z-10 transition-colors group">
+        <span data-port="input" title="입력" role="img" aria-label="입력 포트" class="text-accent-blue bg-canvas"></span>
+        <span data-port="output" title="출력" role="img" aria-label="출력 포트" class="text-accent-rose bg-accent-rose"></span>
+        <div class="flex items-start justify-between gap-sm">
+          <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+            <span class="inline-block px-xs py-xxs rounded-pill bg-surface-elevated text-primary font-caption text-caption-uppercase uppercase mb-xs" data-design-text-token="caption-uppercase">영화 메모</span>
+            <h2 class="font-title text-title-md text-ink group-hover:text-primary transition-colors" data-design-text-token="title-md">아름다운 세상</h2>
+          </a>
+          <button type="button" aria-label="노드 삭제" onclick="removeNode(this)" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-elevated border border-hairline text-muted hover:text-ink hover:border-hairline-strong transition-colors shrink-0">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">×</span>
+          </button>
+        </div>
+
+        <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex flex-col gap-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <p class="font-body text-body-sm text-body text-pretty" data-design-text-token="body-sm">
+            아이고야 너는 누구니? 주요 인물 관계와 핵심 장면 메모를 정리한 루트 노드입니다.
+          </p>
+          <div class="pt-xs border-t border-hairline flex flex-wrap gap-xs items-center justify-between text-caption text-muted group-hover:text-primary transition-colors">
+            <span data-design-text-token="caption">하위 노드 3개</span>
+          </div>
+        </a>
+      </article>
+
+      <!-- Node 2: Right (Reading / Research Note) -->
+      <article data-node-id="node-overview-2" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="absolute top-44 right-6 sm:right-12 w-72 bg-surface-card border border-hairline hover:border-primary rounded-lg p-lg flex flex-col gap-md z-10 transition-colors group">
+        <span data-port="input" title="입력" role="img" aria-label="입력 포트" class="text-accent-blue bg-canvas"></span>
+        <span data-port="output" title="출력" role="img" aria-label="출력 포트" class="text-accent-rose bg-accent-rose"></span>
+        <div class="flex items-start justify-between gap-sm">
+          <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+            <span class="inline-block px-xs py-xxs rounded-pill bg-surface-elevated text-body font-caption text-caption-uppercase uppercase mb-xs" data-design-text-token="caption-uppercase">레퍼런스</span>
+            <h2 class="font-title text-title-md text-ink group-hover:text-primary transition-colors" data-design-text-token="title-md">연출 및 미장센 분석</h2>
+          </a>
+          <button type="button" aria-label="노드 삭제" onclick="removeNode(this)" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-elevated border border-hairline text-muted hover:text-ink hover:border-hairline-strong transition-colors shrink-0">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">×</span>
+          </button>
+        </div>
+
+        <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex flex-col gap-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <p class="font-body text-body-sm text-body text-pretty" data-design-text-token="body-sm">
+            조명 대비와 카메라 앵글 레퍼런스 이미지를 모아둔 보조 노드입니다.
+          </p>
+          <div class="pt-xs border-t border-hairline flex flex-wrap gap-xs items-center justify-between text-caption text-muted group-hover:text-primary transition-colors">
+            <span data-design-text-token="caption">하위 노드 2개</span>
+          </div>
+        </a>
+      </article>
+
+      <!-- Node 3: Bottom-Left (Idea / Structure Note) -->
+      <article data-node-id="node-overview-3" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="absolute bottom-6 left-6 sm:left-16 w-72 bg-surface-card border border-hairline hover:border-primary rounded-lg p-lg flex flex-col gap-md z-10 transition-colors group">
+        <span data-port="input" title="입력" role="img" aria-label="입력 포트" class="text-accent-blue bg-canvas"></span>
+        <span data-port="output" title="출력" role="img" aria-label="출력 포트" class="text-accent-rose bg-accent-rose"></span>
+        <div class="flex items-start justify-between gap-sm">
+          <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+            <span class="inline-block px-xs py-xxs rounded-pill bg-surface-elevated text-body font-caption text-caption-uppercase uppercase mb-xs" data-design-text-token="caption-uppercase">감상평</span>
+            <h2 class="font-title text-title-md text-ink group-hover:text-primary transition-colors" data-design-text-token="title-md">결말 해석 및 질문</h2>
+          </a>
+          <button type="button" aria-label="노드 삭제" onclick="removeNode(this)" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-elevated border border-hairline text-muted hover:text-ink hover:border-hairline-strong transition-colors shrink-0">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">×</span>
+          </button>
+        </div>
+
+        <a href="../node-detail-canvas/NodeDetailCanvas.html" class="flex flex-col gap-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <p class="font-body text-body-sm text-body text-pretty" data-design-text-token="body-sm">
+            마지막 대사의 의미와 열린 결말에 대한 개인적인 해석을 기록합니다.
+          </p>
+          <div class="pt-xs border-t border-hairline flex flex-wrap gap-xs items-center justify-between text-caption text-muted group-hover:text-primary transition-colors">
+            <span data-design-text-token="caption">하위 노드 4개</span>
+          </div>
+        </a>
+      </article>
+    </section>
+
+    <!-- Bottom Canvas Status Bar -->
+    <footer id="demo-footer" class="relative z-10 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-md pt-md border-t border-hairline">
+      <div class="flex items-center gap-md text-caption text-muted">
+        <span data-design-text-token="caption">1장: 전체 주제 그래프</span>
+        <span>·</span>
+        <span data-design-text-token="caption">노드 클릭 시 2장 상세 목록으로 이동</span>
+      </div>
+      <div class="flex items-center gap-xs">
+        <span class="font-code text-caption text-muted" data-design-text-token="caption">시안 캔버스</span>
+      </div>
+    </footer>
+  </main>
+
+</body></html>

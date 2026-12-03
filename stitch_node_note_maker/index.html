@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>내 1장 노트 보드 · NodeMemo</title>
+  <link rel="icon" type="image/png" href="./app-icon.png">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="appearance.css">
+  <script defer src="app-name.js"></script>
+  <script defer src="workspace-store.js"></script>
+  <script defer src="appearance.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <div class="workspace">
+    <header class="topbar">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true">N</span> <span data-app-name>NodeMemo</span></a>
+      <span class="location">홈 / 1장 페이지 목록</span>
+      <div class="app-toolbar-actions">
+        <button type="button" data-create>＋ 새 1장 만들기</button>
+        <div class="appearance-control"><button id="appearance-toggle" type="button" aria-label="라이트 모드로 전환" title="라이트 모드로 전환" disabled><span aria-hidden="true">🌞</span></button><span id="appearance-status" role="status"></span></div>
+      </div>
+    </header>
+    <main id="workspace-home">
+      <div class="intro">
+        <div><h1>내 1장 노트 보드</h1><p>변경 사항은 이 기기의 SQLite에 자동으로 저장됩니다.</p></div>
+        <div class="board-list-actions">
+          <button class="secondary board-refresh" type="button" id="refresh-boards" aria-label="보드 목록 새로고침" title="보드 목록 새로고침">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 11-1l3 6M4 12l3 6a7 7 0 0 0 11-1"/></svg>
+          </button>
+          <button class="secondary" type="button" id="import-board">보드 가져오기</button>
+        </div>
+        <input type="file" id="board-file" accept=".sqlite3,.sqlite,.db,.nson,.json,application/vnd.sqlite3,application/json" hidden>
+      </div>
+      <p id="board-count"></p>
+      <p id="workspace-status" role="status"></p>
+      <div id="board-list" class="board-grid">
+        <button type="button" class="add-card" data-create><span aria-hidden="true">＋</span>새 1장 추가</button>
+      </div>
+    </main>
+    <footer>카드를 선택하면 해당 보드의 1장 캔버스가 열립니다.</footer>
+  </div>
+  <dialog id="new-board">
+    <form id="new-board-form">
+      <h2>새 1장 만들기</h2>
+      <label for="board-name">보드 이름</label>
+      <input id="board-name" required maxlength="100">
+      <p role="alert"></p>
+      <div class="dialog-actions"><button class="secondary" type="button" id="cancel-board">취소</button><button>만들기</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-board" aria-labelledby="delete-board-heading" aria-describedby="delete-board-description">
+    <form id="delete-board-form">
+      <h2 id="delete-board-heading">보드 삭제</h2>
+      <p id="delete-board-description"><strong id="delete-board-name"></strong> 보드와 내부 노드를 삭제합니다.</p>
+      <p role="alert"></p>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" id="cancel-delete-board" autofocus>취소</button>
+        <button class="board-delete-confirm" type="submit">삭제</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

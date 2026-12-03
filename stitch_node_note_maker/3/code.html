@@ -1,0 +1,71 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3장: 마크다운 상세 편집기 — NodeMemo</title>
+  <link rel="icon" type="image/png" href="../app-icon.png">
+  <link rel="stylesheet" href="../canvas.css">
+  <link rel="stylesheet" href="../appearance.css">
+  <link rel="stylesheet" href="../note-preview.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    #workspace-editor { --editor-content-max: 68rem; }
+    .workspace-editor-content { max-inline-size: var(--editor-content-max); }
+    .workspace-editor-heading {
+      margin-inline-start: max(0px, calc((100% - var(--editor-content-max)) / 2));
+    }
+  </style>
+  <script src="../app-name.js" defer></script>
+  <script src="../vendor/markdown-it.min.js" defer></script>
+  <script src="../note-editor.js" defer></script>
+  <script src="../workspace-store.js" defer></script>
+  <script defer src="../appearance.js"></script>
+  <script src="../workspace.js" defer></script>
+</head>
+<body class="bg-canvas text-ink font-body min-h-screen">
+  <main id="workspace-editor" class="p-lg sm:p-xl">
+    <a id="workspace-editor-back" href="../index.html" class="workspace-editor-content block mx-auto text-primary">← 홈으로 돌아가기</a>
+    <header class="mt-md flex flex-wrap items-start justify-between gap-sm">
+      <div class="workspace-editor-heading min-w-0">
+        <h1 class="font-display text-title-lg">3장 · Markdown 상세 편집</h1>
+        <p id="workspace-editor-status" class="text-body mt-xs" role="status"></p>
+      </div>
+      <div class="app-toolbar-actions">
+        <div id="workspace-editor-actions" class="flex flex-wrap justify-end gap-xs" hidden>
+          <button type="button" id="workspace-export-markdown" class="rounded-md border border-hairline px-md py-xs">Markdown 다운로드</button>
+          <button type="submit" form="workspace-editor-form" class="rounded-md bg-primary px-md py-xs font-button text-on-primary">저장</button>
+        </div>
+        <div class="appearance-control"><button id="appearance-toggle" type="button" aria-label="라이트 모드로 전환" title="라이트 모드로 전환" disabled><span aria-hidden="true">🌞</span></button><span id="appearance-status" role="status"></span></div>
+      </div>
+    </header>
+    <form id="workspace-editor-form" class="workspace-editor-content flex flex-col gap-md mx-auto mt-lg" hidden>
+      <div class="grid gap-md sm:grid-cols-2">
+        <label class="flex flex-col gap-xs">노드 제목
+          <input name="title" required maxlength="100" class="rounded-md bg-surface-card border-hairline text-ink">
+        </label>
+        <label class="flex flex-col gap-xs">간단한 설명
+          <input name="description" maxlength="1000" class="rounded-md bg-surface-card border-hairline text-ink">
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-xs" aria-label="Markdown 도구">
+        <button type="button" data-markdown="heading" title="제목" class="rounded-md border border-hairline px-sm py-xs">H1</button>
+        <button type="button" data-markdown="bold" title="굵게" class="rounded-md border border-hairline px-sm py-xs">B</button>
+        <button type="button" data-markdown="list" class="rounded-md border border-hairline px-sm py-xs">목록</button>
+        <button type="button" data-markdown="code" class="rounded-md border border-hairline px-sm py-xs">코드</button>
+        <button type="button" id="workspace-image-button" class="rounded-md border border-hairline px-sm py-xs text-primary">이미지 첨부</button>
+        <input type="file" id="workspace-image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+      </div>
+      <div class="grid items-start gap-md md:grid-cols-2">
+        <label class="flex flex-col gap-xs">Markdown 본문
+          <textarea name="markdown" rows="16" spellcheck="false" class="w-full min-w-0 rounded-md bg-surface-card border-hairline text-ink font-code" placeholder="Markdown을 입력하거나 이미지를 붙여넣으세요."></textarea>
+        </label>
+        <section class="min-w-0 flex flex-col gap-xs" aria-label="미리보기">
+          <h2>미리보기</h2>
+          <div id="workspace-markdown-preview" class="workspace-markdown-preview min-h-48 rounded-md border border-hairline bg-surface-card p-md"></div>
+        </section>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

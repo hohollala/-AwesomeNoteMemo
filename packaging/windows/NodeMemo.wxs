@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="$(var.DisplayName)" Manufacturer="NodeSticker" Version="0.1.24"
+    UpgradeCode="54F49421-1E8A-4847-A859-0EBF0C38348B" Scope="perUser"
+    Language="$(var.Language)" Codepage="$(var.Codepage)">
+    <MajorUpgrade IgnoreLanguage="yes" DowngradeErrorMessage="A newer version of [ProductName] is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="NodeMemoIcon.ico" SourceFile="$(var.AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="NodeMemoIcon.ico" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="NodeMemo">
+          <Component Id="Program" Guid="58B1CE97-739F-441A-9CB3-3A8EE3038FA8">
+            <File Id="NodeMemoExe" Source="$(var.Binary)" Name="NodeMemo.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="AppShortcut" Guid="42F68A34-A20E-487F-9E5C-C3904617B74B">
+        <Shortcut Id="NodeMemoLink" Name="$(var.DisplayName)" Target="[INSTALLFOLDER]NodeMemo.exe" WorkingDirectory="INSTALLFOLDER" Icon="NodeMemoIcon.ico" />
+        <RegistryValue Root="HKCU" Key="Software\NodeSticker\NodeMemo" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Product" Title="$(var.DisplayName)" Level="1">
+      <ComponentRef Id="Program" />
+      <ComponentRef Id="AppShortcut" />
+    </Feature>
+  </Package>
+</Wix>
+
+

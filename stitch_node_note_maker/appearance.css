@@ -1,0 +1,101 @@
+:root {
+  color-scheme: dark;
+  --canvas: #0a0a0a;
+  --surface: #1a1a1a;
+  --hairline: #2a2a2a;
+  --grid: #2a2a2a;
+  --ink: #fff;
+  --body: #ccc;
+  --muted: #a1a1a1;
+  --primary: #faff69;
+  --primary-fill: #faff69;
+  --on-primary: #0a0a0a;
+  --error: #ef4444;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f3f5f8;
+  --surface: #fff;
+  --elevated: #e5eaf2;
+  --hairline: #b0baca;
+  --grid: #aab6c8;
+  --ink: #172033;
+  --body: #34435a;
+  --muted: #4e5e75;
+  --primary: #274d99;
+  --primary-fill: #3159a9;
+  --primary-hover: #234585;
+  --on-primary: #fff;
+  --input-port: #1755a6;
+  --error: #b22438;
+}
+
+[data-theme="light"] .bg-canvas { background-color: var(--canvas); }
+[data-theme="light"] .bg-surface-card { background-color: var(--surface); }
+[data-theme="light"] .bg-surface-elevated { background-color: var(--elevated); }
+[data-theme="light"] .bg-primary { background-color: var(--primary-fill); }
+[data-theme="light"] .hover\:bg-primary-active:hover { background-color: var(--primary-hover); }
+[data-theme="light"] .text-ink,
+[data-theme="light"] .text-on-dark,
+[data-theme="light"] .hover\:text-ink:hover { color: var(--ink); }
+[data-theme="light"] .text-on-primary { color: var(--on-primary); }
+[data-theme="light"] .text-body,
+[data-theme="light"] .text-body-strong { color: var(--body); }
+[data-theme="light"] .text-muted,
+[data-theme="light"] .text-hairline-strong { color: var(--muted); }
+[data-theme="light"] .text-primary,
+[data-theme="light"] .hover\:text-primary:hover,
+[data-theme="light"] .group:hover .group-hover\:text-primary { color: var(--primary); }
+[data-theme="light"] .text-accent-blue { color: var(--input-port); }
+[data-theme="light"] .text-accent-rose { color: var(--error); }
+[data-theme="light"] .bg-accent-rose { background-color: var(--error); }
+[data-theme="light"] .border-hairline { border-color: var(--hairline); }
+[data-theme="light"] .hover\:border-primary:hover,
+[data-theme="light"] .focus\:border-primary:focus { border-color: var(--primary); }
+[data-theme="light"] .focus-visible\:outline-primary:focus-visible { outline-color: var(--primary); }
+[data-theme="light"] .focus-visible\:ring-primary:focus-visible,
+[data-theme="light"] .focus\:ring-primary:focus { --tw-ring-color: var(--primary); }
+[data-theme="light"] :is(input, textarea)::placeholder { color: var(--muted); }
+
+.app-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+.app-toolbar-actions > [hidden] { display: none; }
+.appearance-control { position: relative; flex: none; }
+.appearance-control button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  padding: 0;
+  font: 1.25rem/1 "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  cursor: pointer;
+}
+.appearance-control button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.appearance-control button:disabled { opacity: .6; cursor: default; }
+.appearance-control [role="status"]:not(:empty) {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + .5rem);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 15rem;
+  padding: .5rem;
+  color: var(--error);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: .5rem;
+  font-size: .875rem;
+}
