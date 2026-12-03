@@ -41,8 +41,35 @@ h1, h2, p { margin: 0; }
 h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); letter-spacing: -.04em; }
 .intro p, footer { color: var(--body); }
 #board-count { margin-block: var(--gap); color: var(--muted); font-size: .875rem; }
-#workspace-status:empty { display: none; }
-#workspace-status { margin-bottom: var(--gap); color: var(--primary); }
+#workspace-toast {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 0;
+  inset-block-end: calc(var(--gap) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gap));
+  margin: 0 auto;
+  padding: .625rem var(--gap);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(.75rem);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+#workspace-toast.is-visible { opacity: 1; transform: translateY(0); }
+#workspace-toast p { margin: 0; min-width: 0; }
+#workspace-toast p:empty { position: absolute; }
+#workspace-toast button { flex: none; pointer-events: auto; padding: .25rem .625rem; }
+@media (prefers-reduced-motion: reduce) {
+  #workspace-toast { transition: none; }
+}
 .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--gap); }
 .board-card, .add-card { min-height: 10rem; border-radius: var(--radius); padding: var(--gap); color: var(--ink); }
 .board-card { background: var(--surface); border: 1px solid var(--hairline); display: grid; align-content: space-between; gap: var(--gap); text-decoration: none; overflow-wrap: anywhere; }
@@ -110,6 +137,29 @@ dialog input { width: 100%; color: var(--ink); background: var(--canvas); border
   padding-block: .25rem .5rem;
   border-top: 1px solid var(--hairline);
 }
+.board-todo-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .6rem;
+  margin: 0 var(--gap) .5rem;
+}
+.board-todo-counts button {
+  position: relative;
+  z-index: 1;
+  padding: .2rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: .8rem;
+}
+.board-todo-counts button:disabled { color: var(--muted); cursor: default; }
+.board-todo-counts button:not(:disabled):hover { text-decoration: underline; }
+.board-todos-heading { display: flex; align-items: start; justify-content: space-between; gap: var(--gap); }
+.board-todos-heading h2 { overflow-wrap: anywhere; }
+#board-todos { max-height: 80vh; overflow-y: auto; }
+#board-todos-list { list-style: none; padding: 0; }
+#board-todos-list a { display: grid; gap: .2rem; padding-block: .6rem; border-top: 1px solid var(--hairline); overflow-wrap: anywhere; color: var(--ink); }
+#board-todos-list small { color: var(--muted); }
 .board-actions {
   position: relative;
   z-index: 1;

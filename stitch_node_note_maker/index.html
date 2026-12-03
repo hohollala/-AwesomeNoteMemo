@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="appearance.css">
   <script defer src="app-name.js"></script>
+  <script defer src="note-editor.js"></script>
   <script defer src="workspace-store.js"></script>
   <script defer src="appearance.js"></script>
   <script defer src="workspace.js"></script>
@@ -34,7 +35,6 @@
         <input type="file" id="board-file" accept=".sqlite3,.sqlite,.db,.nson,.json,application/vnd.sqlite3,application/json" hidden>
       </div>
       <p id="board-count"></p>
-      <p id="workspace-status" role="status"></p>
       <div id="board-list" class="board-grid">
         <button type="button" class="add-card" data-create><span aria-hidden="true">＋</span>새 1장 추가</button>
       </div>
@@ -50,6 +50,13 @@
       <div class="dialog-actions"><button class="secondary" type="button" id="cancel-board">취소</button><button>만들기</button></div>
     </form>
   </dialog>
+  <dialog id="board-todos" aria-labelledby="board-todos-title">
+    <header class="board-todos-heading">
+      <h2 id="board-todos-title"></h2>
+      <form method="dialog"><button class="secondary" aria-label="할 일 목록 닫기">닫기</button></form>
+    </header>
+    <ul id="board-todos-list"></ul>
+  </dialog>
   <dialog id="delete-board" aria-labelledby="delete-board-heading" aria-describedby="delete-board-description">
     <form id="delete-board-form">
       <h2 id="delete-board-heading">보드 삭제</h2>
@@ -61,5 +68,10 @@
       </div>
     </form>
   </dialog>
+  <div id="workspace-toast">
+    <p role="status" aria-atomic="true"></p>
+    <p role="alert" aria-atomic="true"></p>
+    <button type="button" class="secondary" aria-label="알림 닫기" hidden>×</button>
+  </div>
 </body>
 </html>

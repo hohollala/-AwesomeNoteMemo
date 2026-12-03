@@ -371,6 +371,29 @@
     </aside>
 
     <aside id="workspace-properties" class="rounded-lg border border-hairline bg-surface-card p-md" aria-label="속성" hidden>
+      <button id="node-todo-open" type="button" aria-controls="node-todo-panel" aria-expanded="false" hidden>☑ 할 일</button>
+      <section id="node-todo-panel" hidden>
+        <button type="button" data-todo-back class="text-caption text-primary">← 노드 속성</button>
+        <h2 class="mt-xs font-title text-title-md break-words"><span data-todo-node></span> · 할 일</h2>
+        <ul data-todo-list aria-label="할 일 목록"></ul>
+        <form id="node-todo-form" class="mt-md flex flex-col gap-xs">
+          <label>할 일
+            <input name="title" type="text" required maxlength="200" class="w-full min-w-0 rounded-md border-hairline bg-canvas text-ink">
+          </label>
+          <div>
+            <label for="todo-due-text">마감일 (선택)</label>
+            <div class="todo-date">
+              <input id="todo-due-text" type="text" maxlength="10" placeholder="YYYY-MM-DD" class="w-full min-w-0 rounded-md border-hairline bg-canvas text-ink">
+              <input name="due" type="date" max="9999-12-31" aria-label="마감일 달력">
+            </div>
+          </div>
+          <div class="flex justify-end gap-xs">
+            <button type="button" data-todo-cancel class="rounded-md border border-hairline px-sm py-xs" hidden>취소</button>
+            <button type="submit" class="rounded-md bg-primary px-sm py-xs text-on-primary">추가</button>
+          </div>
+        </form>
+        <p data-todo-status role="status" class="text-caption text-accent-rose" hidden></p>
+      </section>
       <section id="workspace-node-properties">
       <header class="flex flex-wrap items-center gap-xs">
         <h2 class="font-title text-title-md">노드 속성</h2>
@@ -405,6 +428,13 @@
         <div class="color-palette" role="group" aria-label="노드 배경 샘플 색상"></div>
         <p role="status" class="text-caption text-body"></p>
       </form>
+      <div class="node-history">
+        <p>생성 시간 <span data-node-created></span></p>
+        <details data-node-history>
+          <summary>수정 이력</summary>
+          <div data-history-entries></div>
+        </details>
+      </div>
       </section>
       <section id="workspace-edge-properties" hidden>
         <h2 class="font-title text-title-md">연결선 속성</h2>

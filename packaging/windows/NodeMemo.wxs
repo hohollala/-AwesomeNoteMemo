@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="$(var.DisplayName)" Manufacturer="NodeSticker" Version="0.1.24"
+  <Package Name="$(var.DisplayName)" Manufacturer="NodeSticker" Version="0.1.32"
     UpgradeCode="54F49421-1E8A-4847-A859-0EBF0C38348B" Scope="perUser"
     Language="$(var.Language)" Codepage="$(var.Codepage)">
     <MajorUpgrade IgnoreLanguage="yes" DowngradeErrorMessage="A newer version of [ProductName] is installed." />

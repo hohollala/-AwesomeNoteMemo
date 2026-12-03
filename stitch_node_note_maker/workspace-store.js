@@ -1,3 +1,60 @@
+function workspaceNodeHistoryKey(id, child) {
+  return JSON.stringify(child === undefined ? [id] : [id, child]);
+}
+
+function workspaceNodeHistory(graph, previous) {
+  function nodesByKey(document) {
+    const nodes = new Map();
+    for (const node of document?.nodes ?? []) {
+      nodes.set(workspaceNodeHistoryKey(node.id), node);
+      for (const child of workspaceChildRecords(document, node)) {
+        if (!child.reference) nodes.set(workspaceNodeHistoryKey(node.id, child.key), child.node);
+      }
+    }
+    return nodes;
+  }
+  function fields(node) {
+    return {
+      이름: node.title ?? node.name,
+      설명: node.description ?? '',
+      해시태그: node.tags ?? [],
+      배경색: node.color ?? '',
+      Markdown: workspaceSavedMarkdown(node),
+      첨부이미지: node.attachments ?? {},
+      위치: [node.x ?? null, node.y ?? null],
+      접힘: node.collapsed === true,
+      '할 일': node.todos ?? [],
+    };
+  }
+  const history = { ...previous?.nodeHistory };
+  const before = nodesByKey(previous);
+  const after = nodesByKey(graph);
+  const at = new Date().toISOString();
+  for (const key of before.keys()) {
+    if (!after.has(key) && !history[key]) history[key] = { createdAt: null, entries: [] };
+  }
+  for (const [key, node] of after) {
+    const old = before.get(key);
+    if (!old) {
+      history[key] ??= { createdAt: at, entries: [] };
+      continue;
+    }
+    const from = fields(old);
+    const to = fields(node);
+    const changes = Object.keys(to).flatMap((field) => {
+      if (JSON.stringify(from[field]) === JSON.stringify(to[field])) return [];
+      if (field === '첨부이미지') return [{ field, before: Object.keys(from[field]).length, after: Object.keys(to[field]).length }];
+      return [{ field, before: from[field], after: to[field] }];
+    });
+    if (changes.length) {
+      const record = history[key];
+      const entries = Array.isArray(record?.entries) ? record.entries : [];
+      history[key] = { createdAt: record?.createdAt ?? null, entries: [...entries, { at, changes }] };
+    }
+  }
+  return { ...graph, nodeHistory: history };
+}
+
 function createNodeMemoStore() {
   const legacyKey = 'nodememo.workspace.v1';
   const legacyOrigin = location.origin === 'http://127.0.0.1:8765';
@@ -86,9 +143,20 @@ function createNodeMemoStore() {
       boards = boards.filter((entry) => entry.id !== id);
       writeVersion++;
     },
-    create: async (board) => remember(await request('/boards', 'POST', board)),
+    create: async (board, recordCreation = true) => remember(await request('/boards', 'POST', {
+      ...board, graph: recordCreation ? workspaceNodeHistory(board.graph, null) : board.graph,
+    })),
     save: async (board, graph, receipt) => remember(await request('/boards/' + encodeURIComponent(board.id), 'PUT',
-      { revision: board.revision, graph, receipt })),
+      { revision: board.revision, graph: workspaceNodeHistory(graph, board.graph), receipt })),
   };
 }
 
+function workspaceTodos(node) {
+  if (!Array.isArray(node?.todos)) return [];
+  return node.todos.filter((todo) => typeof todo?.id === 'string' && typeof todo.title === 'string');
+}
+
+function workspaceLocalDate(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-');
+}

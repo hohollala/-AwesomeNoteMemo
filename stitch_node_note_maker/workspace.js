@@ -11,15 +11,19 @@
   if (selected) document.querySelector('[data-node-canvas]')?.setAttribute('hidden', '');
   const store = createNodeMemoStore();
   let workspaceReady = false;
+  let homeLoadError;
   try {
     await store.initialize();
     workspaceReady = true;
   } catch (error) {
-    const target = document.querySelector('#workspace-status, #workspace-editor-status, #workspace-canvas-status');
-    target.hidden = false;
-    target.textContent = error.message;
-    document.querySelector('[data-node-canvas]')?.setAttribute('hidden', '');
-    if (!home) return;
+    if (!home) {
+      const target = document.querySelector('#workspace-editor-status, #workspace-canvas-status');
+      target.hidden = false;
+      target.textContent = error.message;
+      document.querySelector('[data-node-canvas]')?.setAttribute('hidden', '');
+      return;
+    }
+    homeLoadError = error.message;
   }
 
   function boardPage(page, node, child) {
@@ -127,7 +131,8 @@
   async function updateBoard(expected, graph, receipt) {
     const current = readBoards().find(({ id }) => id === selected);
     if (!current) throw new Error('보드를 찾을 수 없습니다.');
-    if (JSON.stringify(current.graph) !== JSON.stringify(expected)) {
+    const withoutHistory = ({ nodeHistory, ...document }) => JSON.stringify(document);
+    if (withoutHistory(current.graph) !== withoutHistory(expected)) {
       throw new Error('다른 화면에서 보드가 변경됐습니다. 새로고침 후 다시 시도해 주세요.');
     }
     return store.save(current, graph, receipt);
@@ -210,7 +215,7 @@
   }
 
   function nodeFields(node) {
-    return { title: node.title, description: node.description, tags: node.tags, color: node.color };
+    return { title: node.title, description: node.description, tags: node.tags, color: node.color, todos: node.todos };
   }
 
   function childCanvas(board, parent) {
@@ -294,7 +299,13 @@
       stored = nextStored;
       keys = nextKeys;
     }
-    return { graph, save, open: (id) => boardPage(3, parent.id, keys.get(id) ?? id), newId: () => 'child:' + crypto.randomUUID() };
+    return {
+      graph, save, open: (id) => boardPage(3, parent.id, keys.get(id) ?? id),
+      historyKey: (id) => originals.get(id)?.reference
+        ? workspaceNodeHistoryKey(originals.get(id).node.id)
+        : workspaceNodeHistoryKey(parent.id, keys.get(id) ?? id),
+      newId: () => 'child:' + crypto.randomUUID(),
+    };
   }
 
   function renderBoard(board) {
@@ -307,6 +318,7 @@
       graph: board?.graph,
       save: updateBoard,
       open: (id) => boardPage(2, id),
+      historyKey: workspaceNodeHistoryKey,
       newId: () => crypto.randomUUID(),
     };
     const nextLabel = '상세 열기';
@@ -391,7 +403,184 @@
     const propertiesLink = nodeProperties.querySelector('[data-properties-open]');
     const propertiesDelete = properties.querySelector('[data-properties-delete]');
     const propertiesStatus = nodeProperties.querySelector('[role="status"]');
+    const createdAt = nodeProperties.querySelector('[data-node-created]');
+    const historyPanel = nodeProperties.querySelector('[data-node-history]');
+    const historySummary = historyPanel.querySelector('summary');
+    const historyEntries = historyPanel.querySelector('[data-history-entries]');
+    const dateFormat = new Intl.DateTimeFormat('ko', { dateStyle: 'medium', timeStyle: 'medium' });
+    const showDate = (value) => value && Number.isFinite(Date.parse(value))
+      ? dateFormat.format(new Date(value)) : '알 수 없음';
     let propertiesNode = null;
+    const todoTab = properties.querySelector('#node-todo-open');
+    const todoPanel = properties.querySelector('#node-todo-panel');
+    const todoList = todoPanel.querySelector('[data-todo-list]');
+    const todoBack = todoPanel.querySelector('[data-todo-back]');
+    const todoForm = todoPanel.querySelector('form');
+    const dueText = todoForm.querySelector('#todo-due-text');
+    const duePicker = todoForm.elements.due;
+    function syncTypedDue() {
+      duePicker.value = /^\d{4}-\d{2}-\d{2}$/.test(dueText.value) ? dueText.value : '';
+      dueText.setCustomValidity(dueText.value === duePicker.value ? '' : '날짜를 YYYY-MM-DD 형식으로 입력해 주세요.');
+    }
+    dueText.addEventListener('input', syncTypedDue);
+    duePicker.addEventListener('input', () => {
+      dueText.value = duePicker.value;
+      dueText.setCustomValidity('');
+    });
+    const todoSubmit = todoForm.querySelector('[type=submit]');
+    const todoCancel = todoForm.querySelector('[data-todo-cancel]');
+    const todoStatus = todoPanel.querySelector('[data-todo-status]');
+    let showingTodos = false;
+    let editingTodo = null;
+
+    function resetTodoForm() {
+      editingTodo = null;
+      todoForm.reset();
+      dueText.setCustomValidity('');
+      todoForm.elements.title.setCustomValidity('');
+      todoSubmit.textContent = '추가';
+      todoCancel.hidden = true;
+    }
+
+    function saveTodos(node, todos) {
+      const nodes = graph.nodes.map((entry) => entry.id === node.id ? { ...entry, todos } : entry);
+      return commit({ ...graph, nodes }, node.id, todoStatus);
+    }
+
+    function renderTodos(node) {
+      const todos = workspaceTodos(node);
+      todoTab.textContent = '☑ 할 일 ' + todos.filter((todo) => !todo.done).length;
+      todoPanel.querySelector('[data-todo-node]').textContent = node.title ?? node.name;
+      todoList.replaceChildren();
+      if (!showingTodos) return;
+      for (const todo of todos) {
+        const row = document.createElement('li');
+        row.dataset.todoId = todo.id;
+        const label = document.createElement('label');
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = todo.done;
+        const title = document.createElement('span');
+        title.textContent = todo.title;
+        label.append(check, title);
+        const actions = document.createElement('div');
+        actions.className = 'todo-row-actions';
+        const date = document.createElement('time');
+        if (todo.due) date.dateTime = todo.due;
+        date.textContent = todo.due || '마감일 없음';
+        const editTodo = document.createElement('button');
+        editTodo.type = 'button';
+        editTodo.textContent = '수정';
+        editTodo.setAttribute('aria-label', todo.title + ' 수정');
+        const removeTodo = document.createElement('button');
+        removeTodo.type = 'button';
+        removeTodo.textContent = '삭제';
+        removeTodo.setAttribute('aria-label', todo.title + ' 삭제');
+        actions.append(date, editTodo, removeTodo);
+        row.append(label, actions);
+        todoList.append(row);
+        check.addEventListener('change', async () => {
+          check.disabled = true;
+          const changed = todos.map((item) => item.id === todo.id ? { ...item, done: check.checked } : item);
+          if (!await saveTodos(node, changed)) {
+            check.checked = todo.done;
+            check.disabled = false;
+          } else {
+            [...todoList.children].find((item) => item.dataset.todoId === todo.id)?.querySelector('input').focus();
+          }
+        });
+        editTodo.addEventListener('click', () => {
+          editingTodo = todo.id;
+          todoForm.elements.title.value = todo.title;
+          todoForm.elements.due.value = todo.due || '';
+          dueText.value = duePicker.value;
+          dueText.setCustomValidity('');
+          todoForm.elements.title.setCustomValidity('');
+          todoCancel.hidden = false;
+          todoSubmit.textContent = '저장';
+          todoForm.elements.title.focus();
+        });
+        removeTodo.addEventListener('click', async () => {
+          if (await saveTodos(node, todos.filter((item) => item.id !== todo.id))) {
+            if (editingTodo === todo.id) resetTodoForm();
+            todoForm.elements.title.focus();
+          }
+        });
+      }
+    }
+
+    todoTab.addEventListener('click', () => {
+      showingTodos = true;
+      renderTodos(propertiesNode);
+      updatePropertiesVisibility();
+      todoBack.focus();
+    });
+    todoBack.addEventListener('click', () => {
+      showingTodos = false;
+      resetTodoForm();
+      updatePropertiesVisibility();
+      todoTab.focus();
+    });
+    todoCancel.addEventListener('click', () => {
+      resetTodoForm();
+      todoForm.elements.title.focus();
+    });
+    todoForm.elements.title.addEventListener('input', () => todoForm.elements.title.setCustomValidity(''));
+    todoForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const node = propertiesNode;
+      if (!node || todoSubmit.disabled) return;
+      const title = todoForm.elements.title.value.trim();
+      if (!title) {
+        todoForm.elements.title.setCustomValidity('할 일을 입력해 주세요.');
+        todoForm.elements.title.reportValidity();
+        return;
+      }
+      const due = todoForm.elements.due.value;
+      const todos = workspaceTodos(node);
+      const changed = editingTodo
+        ? todos.map((todo) => todo.id === editingTodo ? { ...todo, title, due } : todo)
+        : [...todos, { id: crypto.randomUUID(), title, due, done: false }];
+      todoSubmit.disabled = true;
+      try {
+        if (await saveTodos(node, changed)) {
+          resetTodoForm();
+          todoForm.elements.title.focus();
+        }
+      } finally {
+        todoSubmit.disabled = false;
+      }
+    });
+
+    function showNodeHistory(id) {
+      const saved = readBoards().find((entry) => entry.id === selected)?.graph;
+      const history = saved?.nodeHistory?.[scope.historyKey(id)];
+      const entries = Array.isArray(history?.entries) ? history.entries : [];
+      createdAt.textContent = showDate(history?.createdAt);
+      historySummary.textContent = '수정 이력 (' + entries.length + ')';
+      historyEntries.replaceChildren();
+      if (!entries.length) {
+        historyEntries.textContent = '저장된 수정 이력이 없습니다.';
+        return;
+      }
+      for (const entry of entries.slice().reverse()) {
+        if (!Array.isArray(entry?.changes)) continue;
+        const revision = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = showDate(entry.at) + ' · ' + entry.changes.map((change) => change?.field).join(', ');
+        revision.append(summary);
+        for (const change of entry.changes) {
+          if (!change || typeof change.field !== 'string') continue;
+          const label = document.createElement('strong');
+          label.textContent = change.field;
+          const delta = document.createElement('div');
+          const format = (value) => typeof value === 'string' ? value || '(비어 있음)' : JSON.stringify(value);
+          delta.textContent = '이전: ' + format(change.before) + '\n이후: ' + format(change.after);
+          revision.append(label, delta);
+        }
+        historyEntries.append(revision);
+      }
+    }
     const controls = document.querySelector('#workspace-view-controls');
     viewport.append(controls);
     controls.hidden = false;
@@ -485,6 +674,41 @@
         for (const target of outputs.get(source) ?? []) visited.add(target);
       }
       return visited;
+    }
+
+    function childTodoCounter() {
+      const outputs = outgoingLinks();
+      const counts = new Map();
+      const identity = new Map();
+      if (second) {
+        for (const record of workspaceChildRecords(board.graph, parent)) {
+          if (record.reference) {
+            identity.set(record.key, record.node);
+          }
+        }
+      }
+      for (const node of graph.nodes) {
+        const key = identity.get(node.id) ?? node.id;
+        counts.set(key, workspaceTodos(node).filter((todo) => !todo.done).length);
+        if (second) continue;
+        for (const child of workspaceChildRecords(graph, node)) {
+          const target = child.reference ? child.node.id : child.node;
+          if (!outputs.has(node.id)) outputs.set(node.id, []);
+          outputs.get(node.id).push(target);
+          if (!child.reference) counts.set(target, workspaceTodos(child.node).filter((todo) => !todo.done).length);
+        }
+      }
+      return (id) => {
+        const seen = new Set([identity.get(id) ?? id]);
+        let total = 0;
+        for (const child of outputs.get(id) ?? []) {
+          const key = identity.get(child) ?? child;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          total += counts.get(key) ?? 0;
+        }
+        return total;
+      };
     }
 
     function foldedNodes() {
@@ -658,7 +882,10 @@
     function updatePropertiesVisibility() {
       const wasHidden = properties.hidden;
       properties.hidden = !active && !activeEdge;
-      nodeProperties.hidden = !active;
+      nodeProperties.hidden = !active || showingTodos;
+      todoTab.hidden = !active || showingTodos;
+      todoTab.setAttribute('aria-expanded', String(Boolean(active && showingTodos)));
+      todoPanel.hidden = !active || !showingTodos;
       edgeProperties.hidden = !activeEdge;
       properties.setAttribute('aria-label', activeEdge ? '연결선 속성' : '노드 속성');
       if (wasHidden !== properties.hidden) canvas.dispatchEvent(new Event('graphlayout'));
@@ -691,6 +918,11 @@
       const node = graph.nodes.find((entry) => entry.id === id);
 
       if (node !== propertiesNode) {
+        if (node?.id !== propertiesNode?.id) {
+          historyPanel.open = false;
+          resetTodoForm();
+          todoStatus.hidden = true;
+        }
         propertiesNode = node;
         propertiesStatus.textContent = '';
         if (node) {
@@ -699,8 +931,10 @@
           propertiesTags.value = readTags(node.tags).join(', ');
           nodeColor.fill(node.color);
           propertiesLink.href = scope.open(node.id);
+          renderTodos(node);
         }
       }
+      if (node) showNodeHistory(id);
       updatePropertiesVisibility();
       for (const [nodeId, card] of cards) {
         const selected = selectedNodes.has(nodeId);
@@ -802,6 +1036,7 @@
       edgeTargets.clear();
       empty.remove();
       if (!graph.nodes.length) canvas.append(empty);
+      const childPending = childTodoCounter();
       for (const node of graph.nodes) {
         const card = template.cloneNode(true);
         card.dataset.nodeId = node.id;
@@ -833,6 +1068,21 @@
         description.textContent = typeof node.description === 'string' ? node.description : '';
         body.replaceWith(description);
         description.hidden = !description.textContent;
+        const pendingCount = workspaceTodos(node).filter((todo) => !todo.done).length;
+        const badges = document.createElement('div');
+        badges.className = 'node-todo-badges';
+        for (const [count, child] of [[childPending(node.id), true], [pendingCount, false]]) {
+          if (!count) continue;
+          const label = (child ? '직계 자식 노드의 남은 할 일 ' : '남은 할 일 ') + count + '개';
+          const badge = document.createElement('span');
+          badge.className = child ? 'node-todo-badge node-child-todo-badge' : 'node-todo-badge';
+          badge.setAttribute('role', 'img');
+          badge.setAttribute('aria-label', label);
+          badge.title = label;
+          badge.textContent = String(count);
+          badges.append(badge);
+        }
+        if (badges.childElementCount) card.append(badges);
         const tags = readTags(node.tags);
         if (tags.length) {
           const list = document.createElement('ul');
@@ -1177,7 +1427,7 @@
         deleteSelectedEdge();
         return;
       }
-      if (!active) return;
+      if (!active || event.target.closest('#node-todo-panel, #node-todo-open')) return;
       if (event.key === 'Delete') {
         event.preventDefault();
         deleteNode(active);
@@ -1222,7 +1472,11 @@
       dialog.showModal();
     }
     add.addEventListener('click', () => openNodeForm());
-    edit.addEventListener('click', () => propertiesTitle.focus());
+    edit.addEventListener('click', () => {
+      showingTodos = false;
+      updatePropertiesVisibility();
+      propertiesTitle.focus();
+    });
     propertiesDelete.addEventListener('click', () => { if (active) deleteNode(active); });
     propertiesForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1310,6 +1564,16 @@
     render();
     const initial = cardBounds();
     if (initial && (initial.left < 0 || initial.top < 0 || initial.right > viewport.clientWidth || initial.bottom > viewport.clientHeight)) fit();
+    const requestedNode = parameters.get('focus');
+    const requestedCard = cards.get(requestedNode);
+    if (requestedCard) {
+      folded.delete(requestedNode);
+      applyVisibility();
+      select(requestedNode);
+      setView(viewport.clientWidth / 2 - (requestedCard.offsetLeft + requestedCard.offsetWidth / 2) * view.zoom,
+        viewport.clientHeight / 2 - (requestedCard.offsetTop + requestedCard.offsetHeight / 2) * view.zoom, view.zoom);
+      document.querySelector('#node-todo-open').click();
+    }
     if (aiImport && !second) {
       async function applyAiImport() {
         try {
@@ -1357,7 +1621,6 @@
 
   const list = document.querySelector('#board-list');
   const count = document.querySelector('#board-count');
-  const status = document.querySelector('#workspace-status');
   const dialog = document.querySelector('#new-board');
   const nameInput = document.querySelector('#board-name');
   const deleteDialog = document.querySelector('#delete-board');
@@ -1373,6 +1636,36 @@
   let boardDrag = null;
   let savingOrder = false;
   let blockedDragClick = false;
+  const toast = document.querySelector('#workspace-toast');
+  const toastStatus = toast.querySelector('[role="status"]');
+  const toastAlert = toast.querySelector('[role="alert"]');
+  const toastClose = toast.querySelector('button');
+  let toastTimer;
+  let toastTrigger;
+
+  function dismissToast() {
+    clearTimeout(toastTimer);
+    if (document.activeElement === toastClose) {
+      const restore = toastTrigger?.isConnected && !toastTrigger.disabled ? toastTrigger : list.querySelector('.add-card');
+      restore.focus({ preventScroll: true });
+    }
+    toast.classList.remove('is-visible');
+    toastStatus.textContent = '';
+    toastAlert.textContent = '';
+    toastClose.hidden = true;
+  }
+
+  function notifyHome(message, kind = 'success') {
+    dismissToast();
+    toastTrigger = document.activeElement;
+    const error = kind === 'error';
+    (error ? toastAlert : toastStatus).textContent = message;
+    toastClose.hidden = !error;
+    toast.classList.add('is-visible');
+    if (kind === 'success') toastTimer = setTimeout(dismissToast, 3000);
+  }
+  toastClose.addEventListener('click', dismissToast);
+  if (homeLoadError) notifyHome(homeLoadError, 'error');
 
   async function moveBoard(id, targetId, { side, restoreFocus = false } = {}) {
     if (savingOrder || id === targetId) return;
@@ -1390,13 +1683,13 @@
     try {
       await store.reorder(before, after);
       renderBoards();
-      status.textContent = boards.find((board) => board.id === id).name + ' · ' + (to + 1) + '번째로 이동했습니다.';
+      notifyHome(boards.find((board) => board.id === id).name + ' · ' + (to + 1) + '번째로 이동했습니다.');
       if (restoreFocus) {
         const card = [...list.querySelectorAll('.workspace-board-card')].find((item) => item.dataset.boardId === id);
         card?.querySelector('.board-grip').focus();
       }
     } catch (error) {
-      status.textContent = error.message;
+      notifyHome(error.message, 'error');
     } finally {
       savingOrder = false;
     }
@@ -1508,8 +1801,61 @@
     });
   }
 
+  const todoDialog = document.querySelector('#board-todos');
+
+  function boardTodoCounts(board, today) {
+    const pending = [];
+    function collect(node, key, parentId) {
+      for (const todo of workspaceTodos(node)) {
+        if (todo.done) continue;
+        const query = new URLSearchParams({ board: board.id, focus: key });
+        if (parentId !== undefined) query.set('node', parentId);
+        pending.push({
+          title: todo.title, node: node.title ?? node.name,
+          due: typeof todo.due === 'string' ? todo.due : '',
+          href: (parentId === undefined ? '1' : '2') + '/code.html?' + query,
+        });
+      }
+    }
+    for (const parent of board.graph.nodes) {
+      collect(parent, parent.id);
+      for (const child of workspaceChildRecords(board.graph, parent)) {
+        if (!child.reference) collect(child.node, child.key, parent.id);
+      }
+    }
+    pending.sort((a, b) => (a.due || '99999').localeCompare(b.due || '99999'));
+    const overdue = pending.filter((item) => item.due && item.due < today);
+    const counts = document.createElement('div');
+    counts.className = 'board-todo-counts';
+    for (const [label, items] of [['남은 할 일', pending], ['기한 지남', overdue]]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label + ' ' + items.length + '개';
+      button.disabled = !items.length;
+      button.addEventListener('click', () => {
+        todoDialog.querySelector('h2').textContent = board.name + ' · ' + label;
+        const rows = items.map((item) => {
+          const row = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = item.href;
+          link.textContent = item.title;
+          const detail = document.createElement('small');
+          detail.textContent = item.node + ' · ' + (item.due || '마감일 없음');
+          link.append(detail);
+          row.append(link);
+          return row;
+        });
+        todoDialog.querySelector('ul').replaceChildren(...rows);
+        todoDialog.showModal();
+      });
+      counts.append(button);
+    }
+    return counts;
+  }
+
   function renderBoards() {
     const boards = readBoards();
+    const today = workspaceLocalDate();
     list.querySelectorAll('.workspace-board-card').forEach((card) => card.remove());
     for (const board of boards) {
       const link = document.createElement('a');
@@ -1552,12 +1898,11 @@
       save.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>';
       save.addEventListener('click', async () => {
         save.disabled = true;
-        status.textContent = '';
         try {
           const { file } = await store.exportSqlite(board.id);
           download(board.name, 'sqlite3', file, sqliteMime);
         } catch (error) {
-          status.textContent = error.message;
+          notifyHome(error.message, 'error');
         } finally {
           save.disabled = false;
         }
@@ -1577,14 +1922,14 @@
       });
       actions.append(grip, save, remove);
       footer.append(detail, actions);
-      card.append(link, footer);
+      card.append(link, boardTodoCounts(board, today), footer);
       list.insertBefore(card, list.querySelector('.add-card'));
     }
     count.textContent = '총 ' + boards.length + '개 보드';
   }
 
-  async function addBoard(name, graph, receipt) {
-    const board = await store.create({ id: crypto.randomUUID(), name, graph, ...(receipt ? { aiImports: [receipt] } : {}) });
+  async function addBoard(name, graph, receipt, recordCreation = true) {
+    const board = await store.create({ id: crypto.randomUUID(), name, graph, ...(receipt ? { aiImports: [receipt] } : {}) }, recordCreation);
     renderBoards();
     return board;
   }
@@ -1609,7 +1954,7 @@
       await store.remove(board);
       renderBoards();
       deleteDialog.close();
-      status.textContent = '보드를 삭제했습니다.';
+      notifyHome('보드를 삭제했습니다.');
     } catch (error) {
       deleteError.textContent = error.message;
     } finally {
@@ -1633,7 +1978,7 @@
     creatingBoard = true;
     try {
       await addBoard(name, { version: 1, nodes: [], edges: [] });
-      status.textContent = '새 보드를 만들었습니다.';
+      notifyHome('새 보드를 만들었습니다.');
       dialog.close();
     } catch (error) {
       dialog.querySelector('[role="alert"]').textContent = error.message;
@@ -1649,7 +1994,6 @@
     const hadFocus = document.activeElement === refreshButton;
     refreshButton.disabled = true;
     list.setAttribute('aria-busy', 'true');
-    status.textContent = '';
     try {
       if (workspaceReady) await store.refresh();
       else {
@@ -1657,9 +2001,9 @@
         workspaceReady = true;
       }
       renderBoards();
-      status.textContent = '보드 목록을 새로고침했습니다.';
+      notifyHome('보드 목록을 새로고침했습니다.');
     } catch (error) {
-      status.textContent = error.message;
+      notifyHome(error.message, 'error');
     } finally {
       refreshButton.disabled = false;
       list.removeAttribute('aria-busy');
@@ -1676,7 +2020,7 @@
       if (header === 'SQLite format 3\0' || /\.(?:sqlite3?|db)$/i.test(file.name)) {
         await store.importSqlite(await readSqliteFile(file));
         renderBoards();
-        status.textContent = 'SQLite에서 새 보드를 가져왔습니다.';
+        notifyHome('SQLite에서 새 보드를 가져왔습니다.');
         return;
       }
       let graph;
@@ -1687,10 +2031,10 @@
       }
       validateGraph(graph);
       const name = typeof graph.title === 'string' && graph.title.trim() ? graph.title.trim() : file.name.replace(/\.(?:nson|json)$/i, '');
-      await addBoard(name, graph);
-      status.textContent = '보드를 가져왔습니다.';
+      await addBoard(name, graph, undefined, false);
+      notifyHome('보드를 가져왔습니다.');
     } catch (error) {
-      status.textContent = error.message;
+      notifyHome(error.message, 'error');
     } finally {
       fileInput.value = '';
       importButton.disabled = false;
@@ -1698,7 +2042,7 @@
   });
   if (aiImport) {
     async function createAiBoard() {
-      status.textContent = 'AI가 작성한 보드를 불러오는 중입니다.';
+      notifyHome('AI가 작성한 보드를 불러오는 중입니다.', 'progress');
       try {
         const job = await readAiImport();
         if (job.board) throw new Error('이 작업은 기존 보드에서 열어야 합니다.');
@@ -1710,7 +2054,7 @@
         await finishAiImport(board.id);
         location.replace('1/code.html?board=' + encodeURIComponent(board.id));
       } catch (error) {
-        status.textContent = error.message;
+        notifyHome(error.message, 'error');
       }
     }
     createAiBoard();
@@ -1718,6 +2062,6 @@
   try {
     renderBoards();
   } catch {
-    status.textContent = '브라우저 저장소에서 보드 목록을 열 수 없습니다.';
+    notifyHome('보드 목록을 열 수 없습니다.', 'error');
   }
 })();
